@@ -2,7 +2,7 @@
 """YAML Config Module"""
 
 import os
-from glob import glob
+from glob import escape, glob
 from json import dumps
 from logging import INFO, basicConfig, getLogger
 from os import environ, getcwd, path
@@ -41,6 +41,18 @@ class CustomDict(dict[str, Any]):
             return CustomDict(val)
         else:
             return val
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Merge `override` into `base` without modifying either (docs/adr/0003 D2)."""
+    merged = dict(base)
+    for key, value in override.items():
+        current = merged.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            merged[key] = _merge(current, value)
+        else:
+            merged[key] = value
+    return merged
 
 
 class Singleton(type):
@@ -84,13 +96,18 @@ class AppSettings(metaclass=Singleton):
             g_logger.error('Cannot find config dir/or config files: %s', path.join(config_location, '*.yml'))
             exit(1)
 
-        env_configs = glob(path.join(config_location, 'settings', f'{self._env_value}*.yml'))
+        # `<env>.yml` and `<env>.*.yml` only, not `<env>*.yml`: docs/adr/0003 D1.
+        env_configs = [
+            yml_file
+            for yml_file in glob(path.join(config_location, 'settings', escape(self._env_value) + '*.yml'))
+            if path.basename(yml_file).startswith(self._env_value + '.')
+        ]
 
         if env_configs:
             for yml_file in sorted(env_configs):
                 self._load_config(yml_file)
         else:
-            g_logger.info(f'"{self._env_value}*.yml" configs not found!')
+            g_logger.info(f'"{self._env_value}.yml" or "{self._env_value}.*.yml" configs not found!')
 
         if kwargs.get('use_env', True):
             self._redefine_variables()
@@ -103,15 +120,23 @@ class AppSettings(metaclass=Singleton):
         g_logger.debug('Load config file: %s', config_file)
         with open(config_file) as fp:
             cfg = load(fp, Loader=FullLoader)
-            if cfg:
-                self.__config.update(cfg)
+            if not cfg:
+                return
+            if not isinstance(cfg, dict):
+                raise TypeError(f'Config file {config_file} must contain a mapping, got {type(cfg).__name__}')
+            self.__config = CustomDict(_merge(self.__config, cfg))
 
     def _redefine_variables(self) -> None:
         """Search for ENV variables with prefix and add them into config dict"""
-        for env_name in [key for key in environ if key.startswith(self._env_prefix)]:
+        head = self._env_prefix + self._env_splitter
+        for env_name in [key for key in environ if key.startswith(head)]:
             env_val = environ[env_name]
             g_logger.debug(f'Found env variable: {env_name} = {env_val}')
-            keys = env_name.replace(self._env_prefix, '').lstrip(self._env_splitter).lower().split(self._env_splitter)
+            # Strip the head once and ignore empty segments: docs/adr/0003 D3.
+            keys = [segment.lower() for segment in env_name[len(head) :].split(self._env_splitter)]
+            if '' in keys:
+                g_logger.warning('Ignore env variable %s: empty key in its name', env_name)
+                continue
             keys.reverse()
             self._set_config_value(keys, env_val, self.__config)
 

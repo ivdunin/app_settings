@@ -1,4 +1,5 @@
-from re import compile, search
+from logging import WARNING
+from re import compile, escape, search
 
 import pytest
 
@@ -150,7 +151,7 @@ def test_redefine_variable_splitter(clear_config_instance, set_environ, move_con
 
 def test_no_config_file(clear_config_instance, move_settings_yml, caplog):
     """Test that INFO message shown, if no config/settings/*.yml loaded"""
-    pattern = compile(r'"development\*.yml" configs not found!')
+    pattern = compile(r'"development\.yml" or "development\.\*\.yml" configs not found!')
 
     caplog.clear()
 
@@ -202,3 +203,140 @@ def test_unknown_option_is_ignored(clear_config_instance, move_config_to_custom_
     """Test that an unknown keyword option neither raises nor prevents loading the config"""
     cfg = clear_config_instance(unknown_option=1, configs_path=move_config_to_custom_dir)
     assert cfg.common, 'Settings not loaded!'
+
+
+ENV_FILES = {
+    'settings.yml': 'common: 1\n',
+    **{f'settings/{name}.yml': f"env_file: '{name}.yml'\nseen:\n  '{name}': true\n" for name in ('prod', 'production')},
+    **{
+        f'settings/{name}.db.yml': (
+            f"env_file: '{name}.db.yml'\ndb:\n  name: '{name}.db.yml'\nseen:\n  '{name}.db': true\n"
+        )
+        for name in ('prod', 'production')
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ('env_value', 'loaded'),
+    [
+        pytest.param('prod', {'prod', 'prod.db'}, id='prod does not load production*.yml'),
+        pytest.param('production', {'production', 'production.db'}, id='production loads its additional files'),
+    ],
+)
+def test_env_files_match_env_name_exactly(clear_config_instance, write_config, monkeypatch, env_value, loaded):
+    """Test that an env file is '<env>.yml' or '<env>.*.yml', not any '<env>*.yml'"""
+    monkeypatch.setenv('APP_ENV', env_value)
+    cfg = clear_config_instance(configs_path=write_config(ENV_FILES))
+
+    assert set(cfg.seen) == loaded
+    assert cfg.env_file == f'{env_value}.yml'
+    assert cfg.db.name == f'{env_value}.db.yml'
+
+
+def test_env_value_is_literal(clear_config_instance, write_config, monkeypatch):
+    """Test that glob metacharacters in the env value are not expanded"""
+    files = {
+        'settings.yml': 'common: 1\n',
+        'settings/qa[1].yml': "env_file: 'qa[1].yml'\n",
+        'settings/qa1.yml': "env_file: 'qa1.yml'\n",
+    }
+    monkeypatch.setenv('APP_ENV', 'qa[1]')
+    cfg = clear_config_instance(configs_path=write_config(files))
+
+    assert cfg.env_file == 'qa[1].yml'
+
+
+def test_empty_env_value_loads_no_env_file(clear_config_instance, write_config, monkeypatch, caplog):
+    """Test that an empty env value does not load every settings/*.yml file"""
+    files = {'settings.yml': 'common: 1\n', 'settings/other.yml': 'other: 1\n', 'settings/.yml': 'hidden: 1\n'}
+    monkeypatch.setenv('APP_ENV', '')
+    cfg = clear_config_instance(configs_path=write_config(files), raise_error=False)
+
+    assert cfg.common == 1
+    assert cfg.other is None
+    assert cfg.hidden is None
+    assert 'configs not found!' in caplog.text
+
+
+NESTED_FILES = {
+    'a_extra.yml': 'db:\n  user: root\n',
+    'settings.yml': (
+        'db:\n  host: base\n  port: 5432\n  opts:\n    ssl: false\n    retries: 3\n  hosts:\n    - a\n    - b\n'
+        'cache:\n  ttl: 10\n'
+        'tags: [x, y]\n'
+        'gone:\n  key: 1\n'
+        'same:\n  key: 1\n'
+    ),
+    'settings/development.yml': (
+        'db:\n  host: dev\n  opts:\n    ssl: true\n  hosts:\n    - c\ncache: disabled\ntags: []\ngone: null\nsame: {}\n'
+    ),
+}
+
+
+def test_nested_section_partial_override(clear_config_instance, write_config):
+    """Test that nested dicts merge recursively while lists, scalars and type changes replace the value"""
+    cfg = clear_config_instance(configs_path=write_config(NESTED_FILES))
+
+    assert cfg.db.host == 'dev'
+    assert cfg.db.port == 5432
+    assert cfg.db.user == 'root'
+    assert cfg.db.opts.ssl is True
+    assert cfg.db.opts.retries == 3
+    assert cfg.db.hosts == ['c']
+    assert cfg.cache == 'disabled'
+    assert cfg.tags == []
+    assert cfg.gone is None
+    assert cfg.same.key == 1
+
+
+def test_merge_keeps_yaml_anchor_source(clear_config_instance, write_config):
+    """Test that overriding a section built from a YAML anchor does not modify the anchor source"""
+    files = {
+        'settings.yml': 'defaults: &d\n  db:\n    host: base\n    port: 1\ndev:\n  <<: *d\n',
+        'settings/development.yml': 'dev:\n  db:\n    host: dev\n',
+    }
+    cfg = clear_config_instance(configs_path=write_config(files))
+
+    assert cfg.dev.db.host == 'dev'
+    assert cfg.dev.db.port == 1
+    assert cfg.defaults.db.host == 'base'
+
+
+def test_non_mapping_document_raises(clear_config_instance, write_config):
+    """Test that a config file whose document is not a mapping is rejected with the file name"""
+    config_dir = write_config({'settings.yml': 'common: 1\n', 'broken.yml': '- a\n- b\n'})
+
+    with pytest.raises(TypeError, match=escape(str(config_dir / 'broken.yml'))):
+        clear_config_instance(configs_path=config_dir)
+
+
+def test_env_variables_need_prefix_and_splitter(clear_config_instance, write_config, monkeypatch):
+    """Test that only PREFIX+splitter variables count and the prefix is stripped once, at the start"""
+    monkeypatch.setenv('SETTINGS__APP_SETTINGS', '1')
+    monkeypatch.setenv('SETTINGSX', '2')
+    monkeypatch.setenv('SETTINGS_DIR', '3')
+    cfg = clear_config_instance(configs_path=write_config({'settings.yml': 'common: 1\n'}))
+
+    assert cfg.app_settings == '1'
+    for key in ('app_', 'x', 'dir', '_dir'):
+        with pytest.raises(KeyError):
+            cfg.__getattr__(key)
+
+
+def test_env_variable_with_empty_segment_ignored(clear_config_instance, write_config, monkeypatch, caplog):
+    """Test that a variable with an empty path segment sets nothing and is reported without its value"""
+    names = ('SETTINGS____X', 'SETTINGS__A__', 'SETTINGS__A____B', 'SETTINGS__')
+    for name in names:
+        monkeypatch.setenv(name, 'secret-value')
+    caplog.set_level(WARNING)
+    cfg = clear_config_instance(configs_path=write_config({'settings.yml': 'common: 1\n'}), raise_error=False)
+
+    assert cfg.common == 1
+    assert cfg.x is None
+    assert cfg.a is None
+    assert cfg.b is None
+    warnings = [rec.getMessage() for rec in caplog.records if rec.levelno == WARNING]
+    for name in names:
+        assert any(search(rf'{name}(?!_)', msg) for msg in warnings), name
+    assert not any('secret-value' in msg for msg in warnings)

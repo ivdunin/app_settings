@@ -13,3 +13,4 @@ Provenance. Numbers never change; an abandoned decision is marked
 |---|---|---|
 | [0001](0001-python-support-and-uv-toolchain.md) | Python support and uv toolchain | Accepted |
 | [0002](0002-typing-lint-format-toolchain.md) | Typing, lint and format toolchain | Accepted |
+| [0003](0003-configuration-sources-and-merge.md) | Env file selection, recursive merge and env variable matching | Accepted |

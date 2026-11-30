@@ -34,7 +34,7 @@ wheels = [
 
 [[package]]
 name = "app-settings"
-version = "1.4.5"
+version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },

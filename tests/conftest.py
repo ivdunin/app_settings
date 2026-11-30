@@ -79,3 +79,18 @@ def set_environ(request):
 
     if env_name:
         del environ[env_name]
+
+
+@pytest.fixture
+def write_config(tmp_path):
+    """Write a config tree from a {relative path: YAML text} map and return its root"""
+
+    def _write(files):
+        root = tmp_path / 'config'
+        for name, text in files.items():
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        return root
+
+    return _write
