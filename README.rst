@@ -9,7 +9,9 @@ not all features implemented yet.
 Usage example
 -------------
 
-Installation: ``pip install app_settings``
+Requires Python 3.11 or newer. Tested on 3.11, 3.12 and 3.13.
+
+Installation: ``pip install app_settings`` or ``uv add app_settings``
 
 Create sample app with following structure:
 
@@ -164,7 +166,8 @@ Run tests
 .. code:: bash
 
     cd app_settings
-    python -m pytest -v --alluredir=./tests/results -n auto --cov=app_settings --cov-config .coveragerc ./tests
+    uv sync
+    uv run pytest -v --alluredir=./tests/results -n auto --cov=app_settings --cov-config .coveragerc ./tests
 
 Sample usage for tests
 ~~~~~~~~~~~~~~~~~~~~~~
