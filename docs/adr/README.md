@@ -12,3 +12,4 @@ Provenance. Numbers never change; an abandoned decision is marked
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-python-support-and-uv-toolchain.md) | Python support and uv toolchain | Accepted |
+| [0002](0002-typing-lint-format-toolchain.md) | Typing, lint and format toolchain | Accepted |

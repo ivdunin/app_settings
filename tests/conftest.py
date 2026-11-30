@@ -1,29 +1,28 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 # Copyright (c) 2018 Dunin Ilya.
-""" Set of fixtures for AppSettings tests """
+"""Set of fixtures for AppSettings tests"""
 
-import pytest
-
-from os import path, makedirs, environ, chdir, getcwd
+from os import chdir, environ, getcwd, makedirs, path
 from shutil import copyfile, copytree, rmtree
 from tempfile import mkdtemp
 
-from app_settings.app_settings import AppSettings, Singleton, DEFAULT_ENV
+import pytest
+
+from app_settings.app_settings import DEFAULT_ENV, AppSettings, Singleton
 
 CURRENT_DIR = path.dirname(__file__)
 
 
 @pytest.fixture
 def clear_config_instance():
-    """ New singleton instance """
+    """New singleton instance"""
     Singleton._instances = {}
     yield AppSettings
 
 
 @pytest.fixture
 def init_default_configs(tmp_path):
-    """ Create default directory for configs and config files """
+    """Create default directory for configs and config files"""
     default_path = tmp_path / 'config'
     copytree(path.join(CURRENT_DIR, 'data'), default_path)
 
@@ -37,7 +36,7 @@ def init_default_configs(tmp_path):
 
 @pytest.fixture
 def move_settings_yml():
-    """ Create only config/settings.yml file """
+    """Create only config/settings.yml file"""
     custom_path = path.join(mkdtemp(), 'config')
 
     if not path.exists(custom_path):
@@ -52,7 +51,7 @@ def move_settings_yml():
 
 @pytest.fixture
 def move_config_to_custom_dir(request):
-    """ Move configs to custom location """
+    """Move configs to custom location"""
     try:
         custom_path = request.param
     except AttributeError:
@@ -67,7 +66,7 @@ def move_config_to_custom_dir(request):
 
 @pytest.fixture
 def set_environ(request):
-    """ Set ENV variable """
+    """Set ENV variable"""
     try:
         env_name, env_value = request.param.split(':')
     except AttributeError:
