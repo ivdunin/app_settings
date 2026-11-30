@@ -1,1 +1,1 @@
-from .app_settings import AppSettings
+from .app_settings import AppSettings as AppSettings

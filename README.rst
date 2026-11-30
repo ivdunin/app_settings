@@ -160,13 +160,18 @@ You can redefine default config path
 
     cfg = AppSettings(configs_path='my_config_path')
 
-Run tests
----------
+Development
+-----------
+
+The package ships type hints (``py.typed``).
 
 .. code:: bash
 
     cd app_settings
     uv sync
+    uv run ruff check
+    uv run ruff format  # CI runs it with --check
+    uv run mypy
     uv run pytest -v --alluredir=./tests/results -n auto --cov=app_settings --cov-config .coveragerc ./tests
 
 Sample usage for tests
