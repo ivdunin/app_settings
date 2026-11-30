@@ -20,6 +20,7 @@ tests/results/*
 .pytest_cache
 __pycache__
 .coverage
+.coverage.*
 
 # Other
 *.log

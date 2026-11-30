@@ -5,9 +5,8 @@
 
 import pytest
 
-from distutils.dir_util import copy_tree, remove_tree
 from os import path, makedirs, environ, chdir, getcwd
-from shutil import copyfile
+from shutil import copyfile, copytree, rmtree
 from tempfile import mkdtemp
 
 from app_settings.app_settings import AppSettings, Singleton, DEFAULT_ENV
@@ -23,21 +22,17 @@ def clear_config_instance():
 
 
 @pytest.fixture
-def init_default_configs():
+def init_default_configs(tmp_path):
     """ Create default directory for configs and config files """
-    default_path = path.join(CURRENT_DIR, '..', 'app_settings', 'config')
-    if not path.exists(default_path):
-        makedirs(default_path)
+    default_path = tmp_path / 'config'
+    copytree(path.join(CURRENT_DIR, 'data'), default_path)
 
     old_cur_dir = getcwd()
-    chdir(path.dirname(default_path))
-
-    copy_tree(path.join(CURRENT_DIR, 'data'), default_path)
+    chdir(tmp_path)
 
     yield
 
     chdir(old_cur_dir)
-    remove_tree(default_path)
 
 
 @pytest.fixture
@@ -52,7 +47,7 @@ def move_settings_yml():
 
     yield custom_path
 
-    remove_tree(custom_path)
+    rmtree(custom_path)
 
 
 @pytest.fixture
@@ -63,14 +58,11 @@ def move_config_to_custom_dir(request):
     except AttributeError:
         custom_path = path.join(mkdtemp(), 'config')
 
-    if not path.exists(custom_path):
-        makedirs(custom_path)
-
-    copy_tree(path.join(CURRENT_DIR, 'data'), custom_path)
+    copytree(path.join(CURRENT_DIR, 'data'), custom_path, dirs_exist_ok=True)
 
     yield custom_path
 
-    remove_tree(custom_path)
+    rmtree(custom_path)
 
 
 @pytest.fixture
