@@ -5,7 +5,7 @@ build-backend = "uv_build"
 
 [project]
 name = "app_settings"
-version = "1.4.5"
+version = "2.0.0"
 description = 'YAML for application configuration, lite version (inspired by Ruby gem "config")'
 readme = { file = "README.rst", content-type = "text/x-rst" }
 requires-python = ">=3.11"

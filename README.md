@@ -23,11 +23,13 @@ Create sample app with following structure:
 ```
 `AppSettings` -- singleton, so it is not possible to create more than one instance of config object.
 
-By default, script will try to load all `./config/*.yml` and, if exist `./config/settings/${APP_ENV}*.yml` configuration files.
+By default, script will try to load all `./config/*.yml` and, if exist, `./config/settings/${APP_ENV}.yml` plus `./config/settings/${APP_ENV}.*.yml` configuration files (in name order). With `APP_ENV=prod` the file `prod.yml` is loaded, but `production.yml` is not.
 
 Take note, that all variables defined in `./config/*.yml` files will be overridden by variables from `./config/settings/${APP_ENV}.yml`.
 
 Also, `./config/*.yml` loaded in alphabetical order, so if you will define variable VAR in `additional_settings.yml` it will be redefined by VAR from `settings.yml`.
+
+Files are merged recursively: nested sections (mappings) are merged key by key, so a later file that sets only `db.host` keeps `db.port` from an earlier one. Lists and scalars are replaced as a whole, and `section: null` clears a section. This applies to `./config/*.yml` files too.
 
 If you have settings, which not depends on the environment, simply use `./config/{file name}.yml`; In case, when you need settings, which depends on the environment, use `./config/settings/{ENV}.yml`.
 
@@ -62,7 +64,7 @@ cfg = AppSettings(default_env_value='autotest')
 file `./config/settings/autotest.yml` will be loaded (if exist).
 
 ### Working with environment variables
-It is possible to redefine or set settings from environment variables. AppSettings will read all env variables with `SETTINGS` prefix (by default).
+It is possible to redefine or set settings from environment variables. AppSettings will read all env variables which start with the `SETTINGS` prefix followed by the splitter (`__` by default). The prefix is stripped once, at the start of the name; a variable with an empty name segment (`SETTINGS____X`, `SETTINGS__A__`) is ignored with a warning, and `SETTINGSX` or `SETTINGS_DIR` are not read at all.
 ```yaml
 # settings.yml
 level1:
@@ -127,6 +129,14 @@ from app_settings import AppSettings
 
 cfg = AppSettings(configs_path='my_config_path')
 ```
+
+## Upgrading to 2.0
+Version 2.0 changes the following behavior:
+
+- Env files: `./config/settings/${APP_ENV}.yml` and `./config/settings/${APP_ENV}.*.yml` are loaded; `${APP_ENV}` is no longer a bare file name prefix (`prod` does not load `production.yml`).
+- Merge: nested sections are merged recursively instead of being replaced; to drop a section set it to `null`. A config file which is not a mapping raises `TypeError`.
+- Environment variables: only `PREFIX` + splitter variables are read, and the prefix is stripped once; `SETTINGSX` and `SETTINGS_DIR` no longer create keys, `SETTINGS___X` sets `_x`, and variables with an empty name segment are ignored with a warning.
+- Prefix: do not add the splitter to the prefix. `prefix='MYAPP__'` or `prefix='MYAPP_'` no longer matches `MYAPP__MY_VAR`; use `prefix='MYAPP'`. An empty prefix (`prefix=''`) reads only names that start with the splitter, such as `__MY_VAR`; 1.x read every environment variable.
 
 ## Development
 The package ships type hints (`py.typed`).
